@@ -57,6 +57,11 @@
 #include "battery.h"
 #include "button.h"
 #include "system.h"
+#include "esp_system.h"
+#include <Preferences.h>
+
+#define PWR_CYCLE_WINDOW_S 5   // must re-power within this many seconds to count
+#define PWR_CYCLE_TRIGGER  3
 
 unsigned long lastRefresh = 0;
 unsigned long lastSensorRead = 0;
@@ -65,6 +70,59 @@ uint8_t g_batteryPct = 0;
 bool    g_isVbusConnected = false;
 bool    g_powerSaveMode = true;
 
+Preferences pwrPrefs;
+
+bool checkPowerCycleSetupTrigger() {
+  esp_reset_reason_t reason = esp_reset_reason();
+  // Ignore resets caused by normal deep sleep.
+  if (reason == ESP_RST_DEEPSLEEP) {
+    Serial.println("[PWR] Deep-sleep wake — ignoring");
+    return false;
+  }
+
+  // Ignore software/crash/watchdog resets.
+  if (reason == ESP_RST_SW ||
+    reason == ESP_RST_PANIC ||
+    reason == ESP_RST_INT_WDT ||
+    reason == ESP_RST_TASK_WDT ||
+    reason == ESP_RST_WDT) {
+
+    Serial.println("[PWR] Software/crash/watchdog reset — ignoring");
+    return false;
+  }
+
+  pwrPrefs.begin("pwrcyc", false);
+  uint32_t lastEpoch = pwrPrefs.getUInt("lastEpoch", 0);
+  uint8_t  count = pwrPrefs.getUChar("count", 0);
+
+  uint32_t nowEpoch = rtc.now().unixtime();  // PCF8563 — survives power loss
+
+  bool withinWindow =
+    lastEpoch != 0 &&
+    nowEpoch >= lastEpoch &&
+    (nowEpoch - lastEpoch) <= PWR_CYCLE_WINDOW_S;
+
+  if (withinWindow) {
+    count++;
+  }
+  else {
+    count = 1;
+  }
+
+  pwrPrefs.putUInt("lastEpoch", nowEpoch);
+  pwrPrefs.putUChar("count", count);
+  Serial.printf("[PWR] power-on cycle #%u\n", count);
+
+  bool trigger = count >= PWR_CYCLE_TRIGGER;
+  if (trigger) {
+    Serial.println("[PWR] *** 3x POWER CYCLE DETECTED ***");
+    // Clear counter so the next sequence starts over.
+    pwrPrefs.putUChar("count", 0);
+  }
+
+  pwrPrefs.end();
+  return trigger;
+}
 
 // ════════════════════════════════════════════════════════════
 //  Setup
@@ -73,7 +131,7 @@ void setup() {
   Serial.begin(115200);
   // Short delay only on first boot; skip on subsequent wakes to save time
   // if (rtcNvBootCount == 0) delay(2000);
-  delay(3000);  // wait for serial monitor
+  delay(1000);  // wait for serial monitor
 
   // ── Load config from LittleFS ─────────────────────────
   init_fs();
@@ -109,7 +167,10 @@ void setup() {
     Serial.println("e-Paper init failed — going to sleep");
     goToDeepSleep();
   }
-
+  if (checkPowerCycleSetupTrigger()) {
+    Serial.println("3x power-cycle detected — forcing setup/portal mode");
+    enterPortalMode(true);
+  }
   // ── GPIO (charger / VBUS sense) ──────────────────────
   pinMode(USER_BUTTON, INPUT);
   pinMode(VBUS_PIN, INPUT);

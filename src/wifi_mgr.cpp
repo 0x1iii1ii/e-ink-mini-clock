@@ -38,11 +38,11 @@ void load_config() {
         return;
     }
 
-    Serial.println("Raw file content:");
-    while (f.available()) {
-        Serial.write(f.read());
-    }
-    Serial.println("\n--- end of file ---");
+    // Serial.println("Raw file content:");
+    // while (f.available()) {
+    //     Serial.write(f.read());
+    // }
+    // Serial.println("\n--- end of file ---");
     // Rewind file for parsing
     f.seek(0);
 
@@ -58,9 +58,9 @@ void load_config() {
     Serial.println("JSON parsed successfully");
 
     // --- Print parsed JSON values ---
-    Serial.println("Parsed JSON:");
-    serializeJsonPretty(doc, Serial);
-    Serial.println();
+    // Serial.println("Parsed JSON:");
+    // serializeJsonPretty(doc, Serial);
+    // Serial.println();
 
     // --- Load into cfg ---
     strlcpy(cfg.wifi->ssid, doc["ssid"] | "", sizeof cfg.wifi->ssid);
@@ -81,23 +81,23 @@ void load_config() {
     cfg.clockCfg.showRssi = doc["showRSSI"] | false;
 
     // --- Print final cfg struct ---
-    Serial.println("Final cfg values:");
-    Serial.printf("ssid: %s\n", cfg.wifi->ssid);
-    Serial.printf("password: %s\n", cfg.wifi->password);
-    Serial.printf("hostname: %s\n", cfg.hostname);
-    Serial.printf("utcOffset: %d\n", cfg.clockCfg.utcOffset);
-    Serial.printf("refreshMin: %d\n", cfg.clockCfg.refreshMin);
-    Serial.printf("ntpSyncDays: %d\n", cfg.clockCfg.ntpSyncDays);
-    Serial.printf("ntpReSyncDays: %d\n", cfg.clockCfg.ntpReSyncDays);
-    Serial.printf("quietStart: %d\n", cfg.clockCfg.quietStart);
-    Serial.printf("quietEnd: %d\n", cfg.clockCfg.quietEnd);
-    Serial.printf("hour12: %s\n", cfg.clockCfg.hour12 ? "true" : "false");
-    Serial.printf("quietEnabled: %s\n", cfg.clockCfg.quietEnabled ? "true" : "false");
-    Serial.printf("powerSave: %s\n", cfg.clockCfg.powerSave ? "true" : "false");
-    Serial.printf("showBattPct: %s\n", cfg.clockCfg.showBattPct ? "true" : "false");
-    Serial.printf("showHum: %s\n", cfg.clockCfg.showHum ? "true" : "false");
-    Serial.printf("showTemp: %s\n", cfg.clockCfg.showTemp ? "true" : "false");
-    Serial.printf("showRssi: %s\n", cfg.clockCfg.showRssi ? "true" : "false");
+    // Serial.println("Final cfg values:");
+    // Serial.printf("ssid: %s\n", cfg.wifi->ssid);
+    // Serial.printf("password: %s\n", cfg.wifi->password);
+    // Serial.printf("hostname: %s\n", cfg.hostname);
+    // Serial.printf("utcOffset: %d\n", cfg.clockCfg.utcOffset);
+    // Serial.printf("refreshMin: %d\n", cfg.clockCfg.refreshMin);
+    // Serial.printf("ntpSyncDays: %d\n", cfg.clockCfg.ntpSyncDays);
+    // Serial.printf("ntpReSyncDays: %d\n", cfg.clockCfg.ntpReSyncDays);
+    // Serial.printf("quietStart: %d\n", cfg.clockCfg.quietStart);
+    // Serial.printf("quietEnd: %d\n", cfg.clockCfg.quietEnd);
+    // Serial.printf("hour12: %s\n", cfg.clockCfg.hour12 ? "true" : "false");
+    // Serial.printf("quietEnabled: %s\n", cfg.clockCfg.quietEnabled ? "true" : "false");
+    // Serial.printf("powerSave: %s\n", cfg.clockCfg.powerSave ? "true" : "false");
+    // Serial.printf("showBattPct: %s\n", cfg.clockCfg.showBattPct ? "true" : "false");
+    // Serial.printf("showHum: %s\n", cfg.clockCfg.showHum ? "true" : "false");
+    // Serial.printf("showTemp: %s\n", cfg.clockCfg.showTemp ? "true" : "false");
+    // Serial.printf("showRssi: %s\n", cfg.clockCfg.showRssi ? "true" : "false");
 
     Serial.println("=== load_config() done ===");
     // // Restore NTP schedule into RTC NVRAM so deep-sleep state
@@ -138,8 +138,8 @@ void save_config() {
     // // Persist NTP schedule so it survives a full power cycle
     // doc["ntpEpoch"] = rtcNvLastNtpEpoch;
     // doc["ntpPending"] = rtcNvNtpPending;
-    Serial.println("json config updated:");
-    serializeJsonPretty(doc, Serial);
+    // Serial.println("json config updated:");
+    // serializeJsonPretty(doc, Serial);
 
     serializeJson(doc, f);
     f.close();
