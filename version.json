@@ -1,4 +1,5 @@
 {
-  "version": "1.0.9",
-  "url": "https://github.com/0x1iii1ii/e-ink-mini-clock/releases/download/1.0.9/eink_esp32c3_4mb_fw_v1.0.9.bin"
+  "version": "2.5.1",
+  "sha256": "f25df75d5100564637bcfbbe8a58c0f4191e53fb23016e2391a04e36aa23de10",
+  "url": "https://github.com/0x1iii1ii/e-ink-mini-clock/releases/download/2.5.1/eink_esp32c3_4mb_fw_v2.5.1.bin"
 }
