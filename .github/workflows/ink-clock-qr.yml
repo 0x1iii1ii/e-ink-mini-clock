@@ -1,0 +1,77 @@
+name: Keep the clock QR download current
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ink-clock-apk-alias
+  cancel-in-progress: false
+
+jobs:
+  attach-apk:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify or add the fixed-name APK
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          import hashlib
+          import json
+          import os
+          import re
+          import urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          path = f"/repos/{repo}/releases"
+          alias = "InkClock-arm64.apk"
+
+          def github(endpoint, data=None):
+              headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"]}
+              host = "api.github.com" if data is None else "uploads.github.com"
+              if data is not None:
+                  headers["Content-Type"] = "application/vnd.android.package-archive"
+              request = urllib.request.Request("https://" + host + path + endpoint, data, headers)
+              with urllib.request.urlopen(request, timeout=150) as response:
+                  return json.load(response)
+
+          # Firmware-only releases carry forward the newest public app.
+          target = github("/" + (os.environ.get("RELEASE_ID") or "latest"))
+          if target["draft"] or target["prerelease"]:
+              raise SystemExit("Only stable published releases can host the QR download.")
+          choices = {}
+          for release in [target] + github("?per_page=30"):
+              if release["draft"] or release["prerelease"]:
+                  continue
+              for asset in release["assets"]:
+                  match = re.fullmatch(r"InkClock-(\d+)\.(\d+)\.(\d+)-arm64\.apk", asset["name"])
+                  if match and asset["state"] == "uploaded":
+                      choices.setdefault(tuple(map(int, match.groups())), asset)
+          if not choices:
+              raise SystemExit("Publish a versioned ARM64 APK first.")
+          source = choices[max(choices)]
+          digest = source.get("digest") or ""
+          size = source["size"]
+          url = source["browser_download_url"]
+          if (not re.fullmatch("sha256:[0-9a-f]{64}", digest) or not 0 < size <= 128*1024*1024
+                  or not url.startswith(f"https://github.com/{repo}/releases/download/")):
+              raise SystemExit("Invalid source APK metadata.")
+          existing = next((a for a in target["assets"] if a["name"] == alias), None)
+          if existing is None:
+              # Download the public asset without forwarding the write token.
+              with urllib.request.urlopen(url, timeout=150) as response:
+                  apk = response.read(size+1)
+              if len(apk) != size or "sha256:" + hashlib.sha256(apk).hexdigest() != digest:
+                  raise SystemExit("APK verification failed.")
+              existing = github(f"/{target['id']}/assets?name={alias}", apk)
+          if existing.get("digest") != digest or existing["size"] != size or existing["state"] != "uploaded":
+              raise SystemExit("QR asset differs from the newest APK. Inspect it before replacing it.")
+          print("Verified", alias, "against", source["name"], digest)
