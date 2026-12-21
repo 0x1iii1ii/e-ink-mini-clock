@@ -43,35 +43,57 @@ jobs:
               with urllib.request.urlopen(request, timeout=150) as response:
                   return json.load(response)
 
-          # Firmware-only releases carry forward the newest public app.
+          # 2.8.1 only recognizes the old name and only trusts the original key.
+          # Keep 2.9.0 discoverable, even after 30 newer releases.
           target = github("/" + (os.environ.get("RELEASE_ID") or "latest"))
           if target["draft"] or target["prerelease"]:
               raise SystemExit("Only stable published releases can host the QR download.")
+          bridge = (2, 9, 0)
           choices = {}
           for release in [target] + github("?per_page=30"):
               if release["draft"] or release["prerelease"]:
                   continue
               for asset in release["assets"]:
-                  match = re.fullmatch(r"InkClock-(\d+)\.(\d+)\.(\d+)-arm64\.apk", asset["name"])
-                  if match and asset["state"] == "uploaded":
-                      choices.setdefault(tuple(map(int, match.groups())), asset)
+                  match = re.fullmatch(r"InkClock-(\d+)\.(\d+)\.(\d+)-arm64(-v3)?\.apk", asset["name"])
+                  if not match or asset["state"] != "uploaded":
+                      continue
+                  version = tuple(map(int, match.groups()[:3]))
+                  if (version > bridge) != bool(match[4]):
+                      raise SystemExit("Wrong APK filename for signing migration: " + asset["name"])
+                  if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*", release["tag_name"]):
+                      raise SystemExit("App update clients cannot read this release tag.")
+                  previous = choices.setdefault(version, asset)
+                  if previous.get("digest") != asset.get("digest"):
+                      raise SystemExit("Conflicting APKs for " + asset["name"])
           if not choices:
               raise SystemExit("Publish a versioned ARM64 APK first.")
-          source = choices[max(choices)]
-          digest = source.get("digest") or ""
-          size = source["size"]
-          url = source["browser_download_url"]
-          if (not re.fullmatch("sha256:[0-9a-f]{64}", digest) or not 0 < size <= 128*1024*1024
-                  or not url.startswith(f"https://github.com/{repo}/releases/download/")):
-              raise SystemExit("Invalid source APK metadata.")
-          existing = next((a for a in target["assets"] if a["name"] == alias), None)
-          if existing is None:
-              # Download the public asset without forwarding the write token.
-              with urllib.request.urlopen(url, timeout=150) as response:
-                  apk = response.read(size+1)
-              if len(apk) != size or "sha256:" + hashlib.sha256(apk).hexdigest() != digest:
-                  raise SystemExit("APK verification failed.")
-              existing = github(f"/{target['id']}/assets?name={alias}", apk)
-          if existing.get("digest") != digest or existing["size"] != size or existing["state"] != "uploaded":
-              raise SystemExit("QR asset differs from the newest APK. Inspect it before replacing it.")
-          print("Verified", alias, "against", source["name"], digest)
+          latest = max(choices)
+          if latest > bridge and bridge not in choices:
+              raise SystemExit("Attach the original signed InkClock-2.9.0-arm64.apk before releasing rotated updates.")
+
+          def attach(name, source):
+              digest = source.get("digest") or ""
+              size = source["size"]
+              url = source["browser_download_url"]
+              if (not re.fullmatch("sha256:[0-9a-f]{64}", digest) or not 0 < size <= 128*1024*1024
+                      or not url.startswith(f"https://github.com/{repo}/releases/download/")):
+                  raise SystemExit("Invalid source APK metadata.")
+              existing = next((a for a in target["assets"] if a["name"] == name), None)
+              if existing is None:
+                  # Download the public asset without forwarding the write token.
+                  with urllib.request.urlopen(url, timeout=150) as response:
+                      apk = response.read(size+1)
+                  if len(apk) != size or "sha256:" + hashlib.sha256(apk).hexdigest() != digest:
+                      raise SystemExit("APK verification failed.")
+                  existing = github(f"/{target['id']}/assets?name={name}", apk)
+              if existing.get("digest") != digest or existing["size"] != size or existing["state"] != "uploaded":
+                  raise SystemExit(name + " differs from the source. Inspect it before replacing it.")
+              print("Verified", name, "against", source["name"], digest)
+
+          source = choices[latest]
+          attach(alias, source)
+          if latest >= bridge:
+              # Firmware-only releases also retain both updater paths.
+              attach(source["name"], source)
+              if latest > bridge:
+                  attach(choices[bridge]["name"], choices[bridge])
